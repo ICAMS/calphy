@@ -9,9 +9,10 @@ Calculation.dump() produces -- see calphy/input.py for the phase_name
 import os
 
 import numpy as np
+import pandas as pd
 import yaml
 
-from calphy.postprocessing import gather_results
+from calphy.postprocessing import clean_df, gather_results
 
 INPUT_TS = {
     "calculations": [
@@ -172,3 +173,75 @@ def test_gather_results_missing_report(tmp_path):
     assert np.isnan(row.ts_dissipation)
     assert row.forward_energy_diff is None
     assert row.backward_energy_diff is None
+
+
+def test_clean_df_splits_phases_without_combining():
+    """With combine_direct_calculations=False, each phase entry in the returned
+    dict must contain only rows belonging to that phase."""
+    df = pd.DataFrame(
+        {
+            "status": ["True", "True", "True", "False"],
+            "pressure": [0.0, 0.0, 0.0, 0.0],
+            "reference_phase": ["solid", "solid", "liquid", "liquid"],
+            "error_code": [None, None, None, "MeltedError"],
+            "composition": [
+                {"Au": 1.0, "Cu": 0.0},
+                {"Au": 0.5, "Cu": 0.5},
+                {"Au": 0.25, "Cu": 0.75},
+                {"Au": 0.0, "Cu": 1.0},
+            ],
+            "calculation": ["fcc_1", "fcc_2", "lqd_1", "lqd_failed"],
+            "phase_name": ["fcc", "fcc", "lqd", "lqd"],
+            "calculation_mode": ["fe", "fe", "fe", "fe"],
+            "temperature": [400.0, 500.0, 1000.0, 1100.0],
+            "free_energy": [-3.1, -3.2, -2.9, np.nan],
+            "ideal_entropy": [0.0, 0.0, 0.0, 0.0],
+            "reference_composition": [0.0, 0.0, 0.0, 0.0],
+            "Au": [1.0, 0.5, 0.25, 0.0],
+            "Cu": [0.0, 0.5, 0.75, 1.0],
+        }
+    )
+
+    cleaned = clean_df(df, reference_element="Au", combine_direct_calculations=False)
+
+    assert set(cleaned.keys()) == {"fcc", "lqd"}
+    assert list(cleaned["fcc"]["phase_name"]) == ["fcc", "fcc"]
+    assert list(cleaned["lqd"]["phase_name"]) == ["lqd"]
+    assert list(cleaned["fcc"]["composition"]) == [1.0, 0.5]
+    assert list(cleaned["lqd"]["composition"]) == [0.25]
+
+
+def test_clean_df_splits_phases_when_combining():
+    """With combine_direct_calculations=True, each phase keeps only its own
+    compositions and temperatures."""
+    df = pd.DataFrame(
+        {
+            "status": ["True", "True", "True", "True"],
+            "pressure": [0.0, 0.0, 0.0, 0.0],
+            "reference_phase": ["solid", "solid", "liquid", "liquid"],
+            "error_code": [None, None, None, None],
+            "composition": [
+                {"Au": 1.0, "Cu": 0.0},
+                {"Au": 1.0, "Cu": 0.0},
+                {"Au": 0.25, "Cu": 0.75},
+                {"Au": 0.25, "Cu": 0.75},
+            ],
+            "calculation": ["fcc_1", "fcc_2", "lqd_1", "lqd_2"],
+            "phase_name": ["fcc", "fcc", "lqd", "lqd"],
+            "calculation_mode": ["fe", "fe", "fe", "fe"],
+            "temperature": [500.0, 400.0, 1100.0, 1000.0],
+            "free_energy": [-3.2, -3.1, -3.0, -2.9],
+            "ideal_entropy": [0.0, 0.0, 0.0, 0.0],
+            "reference_composition": [0.0, 0.0, 0.0, 0.0],
+            "Au": [1.0, 1.0, 0.25, 0.25],
+            "Cu": [0.0, 0.0, 0.75, 0.75],
+        }
+    )
+
+    cleaned = clean_df(df, reference_element="Au", combine_direct_calculations=True)
+
+    assert set(cleaned.keys()) == {"fcc", "lqd"}
+    assert list(cleaned["fcc"]["composition"]) == [1.0]
+    assert list(cleaned["lqd"]["composition"]) == [0.25]
+    np.testing.assert_allclose(cleaned["fcc"]["temperature"].iloc[0], [400.0, 500.0])
+    np.testing.assert_allclose(cleaned["lqd"]["temperature"].iloc[0], [1000.0, 1100.0])

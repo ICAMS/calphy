@@ -527,8 +527,7 @@ def clean_df(df, reference_element, combine_direct_calculations=False, smooth=Fa
 
                 mode_list.append(unique_mode)
 
-            # replace df
-            df = pd.DataFrame(
+            phase_df = pd.DataFrame(
                 data={
                     "temperature": tes,
                     "free_energy": fes,
@@ -539,9 +538,11 @@ def clean_df(df, reference_element, combine_direct_calculations=False, smooth=Fa
                     "is_reference": is_refs,
                 }
             )
+        else:
+            phase_df = phase
 
-        df = df.rename(columns={reference_element: "composition"})
-        df_dict[phase.phase_name.values[0]] = df
+        phase_df = phase_df.rename(columns={reference_element: "composition"})
+        df_dict[phase.phase_name.values[0]] = phase_df
     return df_dict
 
 
