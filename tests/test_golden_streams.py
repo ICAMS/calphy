@@ -312,6 +312,62 @@ def test_composition_scaling_overlay_integration(make_calc, recorded_job):
     assert_golden(rec.commands, "composition_scaling_overlay_integration")
 
 
+def _switching_dumps(commands):
+    """(dump, run, undump) triples around the switching runs, in order."""
+    out = []
+    for i, c in enumerate(commands):
+        if c.startswith("dump d1 "):
+            out.append((c, commands[i + 1], commands[i + 2]))
+    return out
+
+
+def test_alchemy_switching_dumps(make_calc, recorded_job):
+    """n_print_steps > 0 records both switching runs (traj.alchemy.*), and only them."""
+    calc = make_calc("B10", n_print_steps=50, **LOOSE_TOL)
+    job, rec = recorded_job(Alchemy, calc)
+    _set_state(job)
+    job.run_integration(iteration=2)
+    dumps = _switching_dumps(rec.commands)
+    assert [d[0] for d in dumps] == [
+        "dump d1 all custom 50 traj.alchemy.%s_2.dat id type mass x y z vx vy vz" % d
+        for d in ("forward", "backward")]
+    for _, run, undump in dumps:
+        assert run == "run %d" % calc._n_switching_steps
+        assert undump == "undump d1"
+
+
+def test_composition_scaling_switching_dumps(make_calc, recorded_job):
+    job, rec = _composition_scaling_job(
+        make_calc, recorded_job, pair_mode=None, pair_style="eam/fs",
+        pair_coeff="* * examples/potentials/ZrCu.eam.fs Zr Cu", n_print_steps=100)
+    _set_state(job)
+    job.run_integration(iteration=1)
+    assert [d[0].split()[5] for d in _switching_dumps(rec.commands)] == [
+        "traj.alchemy.forward_1.dat", "traj.alchemy.backward_1.dat"]
+
+
+def test_alchemy_coupling_switching_dumps(make_calc, recorded_job):
+    calc = make_calc("B10", alchemy_coupling=True, pair_mode="overlay",
+                     pair_style=["eam/alloy", "zero 5.0"],
+                     pair_coeff=["* * eam/alloy tests/Cu01.eam.alloy Cu", "* * zero"],
+                     n_print_steps=25, **LOOSE_TOL)
+    job, rec = recorded_job(Alchemy, calc)
+    _set_state(job)
+    job.run_integration(iteration=1)
+    dumps = _switching_dumps(rec.commands)
+    assert [d[0].split()[5] for d in dumps] == ["traj.alchemy.forward_1.dat", "traj.alchemy.backward_1.dat"]
+    for _, run, undump in dumps:
+        assert run == "run %d" % calc._n_switching_steps and undump == "undump d1"
+
+
+def test_alchemy_no_switching_dumps_by_default(make_calc, recorded_job):
+    calc = make_calc("B10", **LOOSE_TOL)
+    job, rec = recorded_job(Alchemy, calc)
+    _set_state(job)
+    job.run_integration(iteration=1)
+    assert not any(c.startswith(("dump d1", "undump d1")) for c in rec.commands)
+
+
 def test_composition_scaling_integration(make_calc, recorded_job):
     """Plain (single component) potential: the pre-overlay command stream."""
     job, rec = _composition_scaling_job(

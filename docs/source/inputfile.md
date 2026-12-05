@@ -705,7 +705,10 @@ _example_:
 n_print_steps: 100
 ```
 
-Record MD trajectory during temperature sweep runs in the given interval of time steps. Default 0, trajectories are never recorded.
+Record MD trajectory during the switching runs in the given interval of time steps: temperature
+sweeps (`traj.ts.*`), Frenkel-Ladd switching of solids (`traj.fe.*`), alchemical and
+composition scaling switching (`traj.alchemy.*`) and dcci sweeps (`traj.dcci.*`). Default 0,
+trajectories are never recorded.
 
 
 ---

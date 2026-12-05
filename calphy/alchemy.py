@@ -171,6 +171,19 @@ class Alchemy(cph.Phase):
                         % (tag, tag))
         return lmp
 
+    def _start_switching_dump(self, lmp, direction, iteration):
+        """Record the switching path every n_print_steps steps (off when 0), as the
+        ts and fe switching runs do: traj.alchemy.<forward|backward>_<iteration>.dat."""
+        if self.calc.n_print_steps > 0:
+            lmp.command(
+                "dump              d1 all custom %d traj.alchemy.%s_%d.dat "
+                "id type mass x y z vx vy vz" % (self.calc.n_print_steps, direction, iteration)
+            )
+
+    def _stop_switching_dump(self, lmp):
+        if self.calc.n_print_steps > 0:
+            lmp.command("undump            d1")
+
     def _run_integration_coupling(self, iteration=1):
         """Coupling-mode integration: ramp ONLY the last component 0->1
         (forward) and 1->0 (backward) over the fixed base.
@@ -210,7 +223,9 @@ class Alchemy(cph.Phase):
             'fix             f2 all print 1 "${dUcf} ${dUcf} ${clambda}" '
             'title "# dU_ramped[eV/atom] dU_ramped[eV/atom] lambda" '
             "screen no file forward_%d.dat" % iteration)
+        self._start_switching_dump(lmp, "forward", iteration)
         lmp.command("run             %d" % self.calc._n_switching_steps)
+        self._stop_switching_dump(lmp)
         lmp.command("unfix           f2")
         lmp.command("uncompute       cRf")
         lmp.command("variable        clambda delete")
@@ -226,7 +241,9 @@ class Alchemy(cph.Phase):
             'fix             f3 all print 1 "${dUcb} ${dUcb} ${clambda}" '
             'title "# dU_ramped[eV/atom] dU_ramped[eV/atom] lambda" '
             "screen no file backward_%d.dat" % iteration)
+        self._start_switching_dump(lmp, "backward", iteration)
         lmp.command("run             %d" % self.calc._n_switching_steps)
+        self._stop_switching_dump(lmp)
         lmp.command("unfix           f3")
 
         self.lammps_close(lmp=lmp)
@@ -419,7 +436,9 @@ class Alchemy(cph.Phase):
             "screen no file forward_%d.dat"
             % iteration
         )
+        self._start_switching_dump(lmp, "forward", iteration)
         lmp.command("run             %d" % self.calc._n_switching_steps)
+        self._stop_switching_dump(lmp)
 
         lmp.command("unfix           f2")
         for compute_id in compute_ids:
@@ -466,7 +485,9 @@ class Alchemy(cph.Phase):
             "screen no file backward_%d.dat"
             % iteration
         )
+        self._start_switching_dump(lmp, "backward", iteration)
         lmp.command("run             %d" % self.calc._n_switching_steps)
+        self._stop_switching_dump(lmp)
 
         lmp.command("unfix           f2")
         for compute_id in compute_ids:
