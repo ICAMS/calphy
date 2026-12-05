@@ -401,7 +401,13 @@ def integrate_mass(ref_mass, target_masses, target_counts, temperature, natoms):
 
 
 def get_einstein_crystal_fe(
-    calc, vol, k, cm_correction=True, return_contributions=False, quantum=False
+    calc,
+    vol,
+    k,
+    cm_correction=True,
+    return_contributions=False,
+    quantum=False,
+    atoms_per_cell=None,
 ):
     """
     Get the free energy of einstein crystal
@@ -412,7 +418,9 @@ def get_einstein_crystal_fe(
         contains all input parameters
 
     vol : float
-        converged volume per atom
+        total volume of the simulation cell (not per atom), Angstrom^3.
+        It is divided by the number of primitive cells for the centre of
+        mass correction; do not divide it before the call.
 
     k : spring constant, float
         units - eV/Angstrom^2
@@ -431,6 +439,13 @@ def get_einstein_crystal_fe(
         classical Boltzmann one. In the high-temperature limit
         (k_B T >> hbar omega) this reduces to the classical expression.
 
+    atoms_per_cell : int, optional, default - None
+        Atoms per primitive cell of the crystal, so that the number of
+        Wigner-Seitz cells is N_ws = N / atoms_per_cell: 1 for fcc, bcc and
+        sc, 2 for hcp and diamond. For a random alloy use the value of the
+        parent lattice. None: ``calc.get_atoms_per_primitive_cell()``, or 1
+        if ``calc`` has no such method.
+
     Returns
     -------
     F_tot : float
@@ -447,6 +462,19 @@ def get_einstein_crystal_fe(
     The classical equations for free energy of Einstein crystal and centre
     of mass correction are from https://doi.org/10.1063/5.0044833.
 
+    Centre of mass correction, Eq. (10) of Khanna et al., J. Chem. Phys.
+    154, 164509 (2021), which generalises Eq. (15) of Polson et al.,
+    J. Chem. Phys. 112, 5339 (2000), to per-atom spring constants:
+
+        F_cm = -(kT/N) ln[ (V/N_ws) (beta / (2 pi sum_i mu_i^2/k_i))^(3/2) ]
+
+    with mu_i = m_i / sum_j m_j. The volume is that of one Wigner-Seitz
+    cell, V/N_ws, not the total V: the atoms of the crystal are counted as
+    distinguishable, and a translation of the lattice by a lattice vector
+    only relabels identical atoms, so the centre of mass of one labelling
+    ranges over one Wigner-Seitz cell. Using the total V lowers the solid
+    free energy by kT ln(N_ws)/N per atom (calphy 1.3.11 to 1.8.5).
+
     Quantum branch: each Cartesian mode i has angular frequency
     omega_i = sqrt(k_i / m_i), and the quantum harmonic-oscillator free
     energy per mode is
@@ -461,6 +489,18 @@ def get_einstein_crystal_fe(
 
     # natoms
     natoms = np.sum([calc._element_dict[x]["count"] for x in calc.element])
+
+    # number of primitive (Wigner-Seitz) cells
+    if atoms_per_cell is None:
+        get_apc = getattr(calc, "get_atoms_per_primitive_cell", None)
+        atoms_per_cell = get_apc() if callable(get_apc) else 1
+    atoms_per_cell = int(atoms_per_cell)
+    if atoms_per_cell < 1 or natoms % atoms_per_cell:
+        raise ValueError(
+            f"atoms_per_cell={atoms_per_cell} does not divide the {natoms} "
+            "atoms into whole primitive cells"
+        )
+    n_cells = natoms // atoms_per_cell
 
     # convert a to m3
     vol = vol * 1e-30
@@ -508,7 +548,8 @@ def get_einstein_crystal_fe(
         mu = mass / mass_sum
         mu2_over_k = mu**2 / k
         mu2_over_k_sum = np.sum(mu2_over_k)
-        prefactor = vol
+        # volume of one Wigner-Seitz cell, Khanna et al. (2021) Eq. (10)
+        prefactor = vol / n_cells
         F_cm = np.log(prefactor * (beta / (2 * np.pi * mu2_over_k_sum)) ** 1.5)
         F_cm = kb * temp * F_cm / natoms  # convert to eV
     else:

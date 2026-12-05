@@ -54,6 +54,17 @@ _ASE_NAMES = {
 
 BUILTIN_LATTICES = tuple(_ASE_NAMES) + ("a15",)
 
+# canonical name -> atoms per primitive cell. Sets the number of Wigner-Seitz
+# cells in the centre-of-mass correction of the Einstein crystal.
+ATOMS_PER_PRIMITIVE_CELL = {
+    "fcc": 1,
+    "bcc": 1,
+    "simple_cubic": 1,
+    "hcp": 2,
+    "diamond": 2,
+    "a15": 8,
+}
+
 
 def canonical_lattice(name):
     """

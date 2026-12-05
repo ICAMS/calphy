@@ -52,6 +52,7 @@ from ase.io import read, write
 import shutil
 
 from calphy.structures import (
+    ATOMS_PER_PRIMITIVE_CELL,
     BUILTIN_LATTICES,
     canonical_lattice,
     default_lattice,
@@ -650,6 +651,10 @@ class Calculation(_StrictInput, title="Main input class"):
     _pair_style_with_options: List[str] = PrivateAttr(default=None)
 
     reference_phase: Annotated[str, Field(default="")]
+    # Atoms per primitive cell of the solid. Sets the number of Wigner-Seitz
+    # cells in the centre-of-mass correction of the Einstein crystal. None:
+    # taken from the built-in lattice (hcp, diamond: 2; a15: 8), else 1.
+    atoms_per_primitive_cell: Annotated[Union[int, None], Field(default=None, gt=0)]
     lattice_constant: Annotated[float, Field(default=0)]
     # c/a of the built-in hcp lattice; None gives the ideal sqrt(8/3)
     c_over_a: Annotated[Union[float, None], Field(default=None, gt=0)]
@@ -1303,6 +1308,18 @@ class Calculation(_StrictInput, title="Main input class"):
                 ]
             )
         return identistring
+
+    def get_atoms_per_primitive_cell(self):
+        """
+        Atoms per primitive cell of the solid, for the centre-of-mass
+        correction of the Einstein crystal: the user's value, else that of
+        the built-in lattice, else 1 (fcc, bcc, and random alloys on them).
+        """
+        if self.atoms_per_primitive_cell is not None:
+            return self.atoms_per_primitive_cell
+        lattice = getattr(self, "_original_lattice", None) or self.lattice
+        name = canonical_lattice(lattice) if lattice else None
+        return ATOMS_PER_PRIMITIVE_CELL.get(name, 1)
 
     def get_folder_name(self):
         identistring = self.create_identifier()

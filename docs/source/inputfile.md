@@ -52,6 +52,8 @@ points at where it belongs.
 ```
 ```{grid-item} [](c_over_a)
 ```
+```{grid-item} [](atoms_per_primitive_cell)
+```
 ```{grid-item} [](repeat)
 ```
 ```{grid-item} [](n_iterations)
@@ -502,6 +504,20 @@ c_over_a: 1.856
 ```
 
 c/a ratio of the built-in `hcp` lattice, used both for `lattice: hcp` and when `lattice` is left out for an element whose ground state is hcp. Setting it for any other lattice, a structure file or a Materials Project ID is an error.
+
+---
+
+(atoms_per_primitive_cell)=
+#### `atoms_per_primitive_cell`
+
+_type_: int \
+_default_: None (from the built-in lattice: 1 for `fcc`, `bcc`, `simple_cubic`; 2 for `hcp`, `diamond`; 8 for `a15`; 1 for structure files and Materials Project structures) \
+_example_:
+```
+atoms_per_primitive_cell: 2
+```
+
+Atoms per primitive cell of the solid. It sets the number of Wigner-Seitz cells, N_ws = N / `atoms_per_primitive_cell`, in the centre-of-mass correction of the Einstein crystal, which uses the volume of one Wigner-Seitz cell, V/N_ws (Polson et al., J. Chem. Phys. 112, 5339 (2000), Eq. 15; Khanna et al., J. Chem. Phys. 154, 164509 (2021), Eq. 10). Set it for structure files of crystals with more than one atom per primitive cell (hcp, diamond, ordered compounds such as B2 or L1<sub>2</sub>). For a random alloy on fcc or bcc keep 1. A wrong value changes the solid free energy by kT ln(`atoms_per_primitive_cell`)/N per atom. Only used for `reference_phase: solid`.
 
 ---
 
